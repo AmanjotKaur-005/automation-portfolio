@@ -1,0 +1,148 @@
+{
+  "name": "6. Error Alert (Local Business Autopilot)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 6. Error Alert\nRuns whenever one of workflows 1 to 5 fails, and emails you which workflow broke, where, why, a likely fix, and a link to the failed run.\n\n**Turn it on:** activate this workflow, then in each of workflows 1 to 5 open **Settings > Error workflow** and pick **6. Error Alert**.\n\nIt only fires on live (active) runs, not on manual tests in the editor.",
+        "height": 300,
+        "width": 520,
+        "color": 4
+      },
+      "id": "7ea9938e-db2c-4565-83d4-61de1cef510f",
+      "name": "Note 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -80
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "13361111-1287-4bd1-b321-7e96b2cf871d",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7cffc7ef-81c1-4351-9396-f05265b44f6f",
+              "name": "business_name",
+              "value": "Your Client Business",
+              "type": "string"
+            },
+            {
+              "id": "cb9045c8-df30-441d-ad41-45072567e89b",
+              "name": "agency_email",
+              "value": "you@youragency.com",
+              "type": "string"
+            },
+            {
+              "id": "44cdc31c-dd4b-4b0d-8a14-12a538b80871",
+              "name": "timezone",
+              "value": "America/New_York",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "c56ab007-58de-42f6-9cd7-862fef4b938f",
+      "name": "Business Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the error from the failed workflow into a plain-English alert.\nconst err = $('Error Trigger').first().json;\nconst s = $('Business Settings').first().json;\n\nconst exec = err.execution || {};\nconst trig = err.trigger || {};\nconst wfName = (err.workflow && err.workflow.name) || 'Unknown workflow';\nconst node = exec.lastNodeExecuted || (trig.error && trig.error.node && trig.error.node.name) || 'the trigger';\nconst e = exec.error || trig.error || {};\nconst message = e.message || e.description || 'No error message was given.';\nconst link = exec.url || '(no link: open Executions in n8n)';\nconst time = new Date().toLocaleString('en-GB', { timeZone: s.timezone || 'UTC' });\n\n// A likely fix for the most common problems\nconst m = (message + ' ' + (e.description || '')).toLowerCase();\nlet fix = 'Open the link, look at the red node, and fix or retry the run.';\nif (m.includes('invalid_grant') || m.includes('unauthorized') || m.includes('401') || m.includes('token') || m.includes('credentials')) {\n  fix = 'This looks like an expired login. Open the credential used by \"' + node + '\" and sign in again. For Google, publish your Google Cloud app so it stops expiring after 7 days (see the setup guide).';\n} else if (m.includes('column') || m.includes('sheet') || m.includes('range')) {\n  fix = 'This looks like a Google Sheet problem. Check that the Leads and Jobs tabs exist and that row 1 still has the original headers.';\n} else if (m.includes('429') || m.includes('rate') || m.includes('quota')) {\n  fix = 'This looks like a rate limit or used-up quota. Wait and retry, slow the schedule, or move to a paid key.';\n}\n\nconst subject = 'Workflow failed: ' + wfName + ' (' + s.business_name + ')';\nconst body = [\n  'A workflow failed for ' + s.business_name + '.',\n  '',\n  'Workflow: ' + wfName,\n  'Failed at node: ' + node,\n  'Time: ' + time,\n  'Error: ' + message,\n  '',\n  'Likely fix: ' + fix,\n  '',\n  'Open the failed run: ' + link,\n].join('\\n');\n\nreturn [{ json: { subject, body, agency_email: s.agency_email } }];"
+      },
+      "id": "a075f869-1874-4163-a785-25a2622c912b",
+      "name": "Build Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.agency_email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Autopilot Alerts"
+        }
+      },
+      "id": "291fb760-06ec-4c6f-aa64-b0a8cf6e27fe",
+      "name": "Send Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        300
+      ],
+      "webhookId": "edf0bb51-2b79-4bc6-8b72-3b5ec7faf13d"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Business Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Business Settings": {
+      "main": [
+        [
+          {
+            "node": "Build Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
